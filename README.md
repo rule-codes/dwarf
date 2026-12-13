@@ -1,5 +1,9 @@
 # dwarf
 
+The DWARF line number program, versions 2 to 5, read from its bytes in plain Swift.
+
+Class: standard.
+
 ## Products
 
 - `DWARF` (library)
@@ -12,6 +16,17 @@
 - tvOS 27
 - watchOS 27
 - visionOS 27
+
+## Interface
+
+### DWARF
+
+- `DWARF` (enum)
+- `DWARF.Error` (enum)
+- `DWARF.Line` (enum)
+- `DWARF.Line.File` (struct)
+- `DWARF.Line.Program` (struct)
+- `DWARF.Line.Row` (struct)
 
 ## Laws
 
