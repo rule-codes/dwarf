@@ -1,4 +1,4 @@
-extension Dwarfstd.DWARF.Line {
+extension DWARF.Line {
     internal struct Machine {
         let header: Header
         var address: UInt64 = 0
@@ -13,10 +13,10 @@ extension Dwarfstd.DWARF.Line {
     }
 }
 
-extension Dwarfstd.DWARF.Line.Machine {
+extension DWARF.Line.Machine {
     mutating func append(isSequenceEnd: Bool = false) {
         rows.append(
-            Dwarfstd.DWARF.Line.Row(
+            DWARF.Line.Row(
                 address: address,
                 file: file,
                 line: line,
@@ -38,9 +38,9 @@ extension Dwarfstd.DWARF.Line.Machine {
     }
 
     mutating func run(
-        _ reader: inout Dwarfstd.DWARF.Reader,
-        files: inout [Dwarfstd.DWARF.Line.File]
-    ) throws(Dwarfstd.DWARF.Error) {
+        _ reader: inout DWARF.Reader,
+        files: inout [DWARF.Line.File]
+    ) throws(DWARF.Error) {
         while reader.remaining > 0 {
             let opcode = try reader.byte()
             if opcode >= header.opcodeBase {
@@ -56,7 +56,7 @@ extension Dwarfstd.DWARF.Line.Machine {
         }
     }
 
-    private mutating func standard(_ opcode: UInt8, _ reader: inout Dwarfstd.DWARF.Reader) throws(Dwarfstd.DWARF.Error) {
+    private mutating func standard(_ opcode: UInt8, _ reader: inout DWARF.Reader) throws(DWARF.Error) {
         switch opcode {
         case 1:
             append()
@@ -85,14 +85,14 @@ extension Dwarfstd.DWARF.Line.Machine {
         default:
             let index = Int(opcode) - 1
             let operands = index < header.operands.count ? header.operands[index] : 0
-            _ = try (0..<operands).map { _ throws(Dwarfstd.DWARF.Error) in try reader.unsigned() }
+            _ = try (0..<operands).map { _ throws(DWARF.Error) in try reader.unsigned() }
         }
     }
 
     private mutating func extended(
-        _ reader: inout Dwarfstd.DWARF.Reader,
-        files: inout [Dwarfstd.DWARF.Line.File]
-    ) throws(Dwarfstd.DWARF.Error) {
+        _ reader: inout DWARF.Reader,
+        files: inout [DWARF.Line.File]
+    ) throws(DWARF.Error) {
         let length = try reader.unsigned()
         guard length <= UInt64(reader.remaining) else { throw .truncated }
         guard length > 0 else { return }
@@ -107,7 +107,7 @@ extension Dwarfstd.DWARF.Line.Machine {
 
         case 3:
             let name = try reader.string()
-            files.append(Dwarfstd.DWARF.Line.File(name: name, directory: try reader.unsigned()))
+            files.append(DWARF.Line.File(name: name, directory: try reader.unsigned()))
 
         default:
             break

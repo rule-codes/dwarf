@@ -3,7 +3,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "dwarfstd-org-dwarf",
+    name: "dwarf",
     platforms: [
         .macOS(.v27),
         .iOS(.v27),
@@ -12,21 +12,21 @@ let package = Package(
         .visionOS(.v27),
     ],
     products: [
-        .library(name: "Dwarfstd Dwarf", targets: ["Dwarfstd Dwarf"]),
-        .library(name: "Dwarfstd Dwarf Test Support", targets: ["Dwarfstd Dwarf Test Support"]),
+        .library(name: "DWARF", targets: ["DWARF"]),
+        .library(name: "DWARF Test Support", targets: ["DWARF Test Support"]),
     ],
     targets: [
-        .target(name: "Dwarfstd Dwarf"),
+        .target(name: "DWARF"),
         .target(
-            name: "Dwarfstd Dwarf Test Support",
-            dependencies: [.target(name: "Dwarfstd Dwarf")],
+            name: "DWARF Test Support",
+            dependencies: [.target(name: "DWARF")],
             path: "Tests/Support"
         ),
         .testTarget(
-            name: "Dwarfstd Dwarf Tests",
+            name: "DWARF Tests",
             dependencies: [
-                .target(name: "Dwarfstd Dwarf"),
-                .target(name: "Dwarfstd Dwarf Test Support"),
+                .target(name: "DWARF"),
+                .target(name: "DWARF Test Support"),
             ]
         ),
     ],

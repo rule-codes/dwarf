@@ -1,14 +1,14 @@
-public import Dwarfstd_Dwarf
+public import DWARF
 
-extension Dwarfstd.DWARF.Line.Program {
+extension DWARF.Line.Program {
     @frozen
     public enum Laws {}
 }
 
-extension Dwarfstd.DWARF.Line.Program.Laws {
+extension DWARF.Line.Program.Laws {
     public static func versions(of section: [UInt8], lineStrings: [UInt8] = [], strings: [UInt8] = []) -> Bool {
-        do throws(Dwarfstd.DWARF.Error) {
-            let programs = try Dwarfstd.DWARF.Line.Program.all(in: section, lineStrings: lineStrings, strings: strings)
+        do throws(DWARF.Error) {
+            let programs = try DWARF.Line.Program.all(in: section, lineStrings: lineStrings, strings: strings)
             return programs.allSatisfy { (2...5).contains($0.version) }
         } catch .version(let version) {
             return !(2...5).contains(version)
@@ -22,7 +22,7 @@ extension Dwarfstd.DWARF.Line.Program.Laws {
     public static func legacy(of section: [UInt8], lineStrings: [UInt8] = [], strings: [UInt8] = []) -> Bool {
         guard case .success(let programs) = read(section, lineStrings: lineStrings, strings: strings) else { return true }
         return programs.filter { $0.version < 5 }.allSatisfy { program in
-            program.directories.first?.isEmpty == true && program.files.first == Dwarfstd.DWARF.Line.File(name: "", directory: 0)
+            program.directories.first?.isEmpty == true && program.files.first == DWARF.Line.File(name: "", directory: 0)
         }
     }
 
@@ -35,8 +35,8 @@ extension Dwarfstd.DWARF.Line.Program.Laws {
         guard case .success(let programs) = read(unit, lineStrings: lineStrings, strings: strings), programs.count == 1
         else { return true }
         return (1..<unit.count).allSatisfy { count in
-            do throws(Dwarfstd.DWARF.Error) {
-                _ = try Dwarfstd.DWARF.Line.Program.all(in: Array(unit.prefix(count)), lineStrings: lineStrings, strings: strings)
+            do throws(DWARF.Error) {
+                _ = try DWARF.Line.Program.all(in: Array(unit.prefix(count)), lineStrings: lineStrings, strings: strings)
                 return false
             } catch {
                 return error == .truncated
@@ -60,7 +60,7 @@ extension Dwarfstd.DWARF.Line.Program.Laws {
     public static func special(opcode: UInt8, minimum: UInt8, lineBase: Int8, lineRange: UInt8, opcodeBase: UInt8) -> Bool {
         guard lineRange > 0, opcodeBase > 0, opcode >= opcodeBase else { return true }
         let adjusted = opcode - opcodeBase
-        let expected = Dwarfstd.DWARF.Line.Row(
+        let expected = DWARF.Line.Row(
             address: UInt64(adjusted / lineRange) &* UInt64(minimum),
             file: 1,
             line: 1 &+ UInt64(bitPattern: Int64(lineBase) + Int64(adjusted % lineRange)),
@@ -77,7 +77,7 @@ extension Dwarfstd.DWARF.Line.Program.Laws {
         counts[Int(opcode) - 1] = UInt8(operands.count)
         let header = Self.header(minimum: 1, lineBase: -5, lineRange: 14, opcodeBase: opcode + 1, counts: counts)
         let program = [opcode] + operands.flatMap(Self.leb128) + [1]
-        let expected = Dwarfstd.DWARF.Line.Row(address: 0, file: 1, line: 1, column: 0, isSequenceEnd: false)
+        let expected = DWARF.Line.Row(address: 0, file: 1, line: 1, column: 0, isSequenceEnd: false)
         return rows(Self.unit(header: header, program: program)) == [expected]
     }
 
@@ -86,28 +86,28 @@ extension Dwarfstd.DWARF.Line.Program.Laws {
         let program = [0, 9, 2] + Self.little(address, 8) + [3] + Self.leb128(signed: Int64(advance)) + [0, 1, 1] + [1]
         let rows = rows(Self.unit(header: header, program: program))
         return rows == [
-            Dwarfstd.DWARF.Line.Row(address: address, file: 1, line: 1 &+ UInt64(bitPattern: Int64(advance)), column: 0, isSequenceEnd: true),
-            Dwarfstd.DWARF.Line.Row(address: 0, file: 1, line: 1, column: 0, isSequenceEnd: false),
+            DWARF.Line.Row(address: address, file: 1, line: 1 &+ UInt64(bitPattern: Int64(advance)), column: 0, isSequenceEnd: true),
+            DWARF.Line.Row(address: 0, file: 1, line: 1, column: 0, isSequenceEnd: false),
         ]
     }
 }
 
-extension Dwarfstd.DWARF.Line.Program.Laws {
+extension DWARF.Line.Program.Laws {
     private static let standard: [UInt8] = [0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1]
 
     private static func read(
         _ section: [UInt8],
         lineStrings: [UInt8],
         strings: [UInt8]
-    ) -> Result<[Dwarfstd.DWARF.Line.Program], Dwarfstd.DWARF.Error> {
-        do throws(Dwarfstd.DWARF.Error) {
-            return .success(try Dwarfstd.DWARF.Line.Program.all(in: section, lineStrings: lineStrings, strings: strings))
+    ) -> Result<[DWARF.Line.Program], DWARF.Error> {
+        do throws(DWARF.Error) {
+            return .success(try DWARF.Line.Program.all(in: section, lineStrings: lineStrings, strings: strings))
         } catch {
             return .failure(error)
         }
     }
 
-    private static func rows(_ unit: [UInt8]) -> [Dwarfstd.DWARF.Line.Row]? {
+    private static func rows(_ unit: [UInt8]) -> [DWARF.Line.Row]? {
         guard case .success(let programs) = read(unit, lineStrings: [], strings: []) else { return nil }
         return programs.first?.rows
     }

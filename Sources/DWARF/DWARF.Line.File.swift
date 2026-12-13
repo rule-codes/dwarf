@@ -1,4 +1,4 @@
-extension Dwarfstd.DWARF.Line {
+extension DWARF.Line {
     @frozen public struct File: Hashable {
         public let name: String
         public let directory: UInt64

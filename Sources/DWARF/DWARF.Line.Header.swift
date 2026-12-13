@@ -1,4 +1,4 @@
-extension Dwarfstd.DWARF.Line {
+extension DWARF.Line {
     internal struct Header {
         let version: UInt16
         let minimumInstructionLength: UInt8
