@@ -4,6 +4,14 @@ The DWARF line number program, versions 2 to 5, read from its bytes in plain Swi
 
 Class: standard.
 
+Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence), from €1,000 a year.
+
+## Install
+
+- `.package(url: "https://github.com/rule-codes/dwarf", branch: "main")`
+- `.product(name: "DWARF", package: "dwarf")`
+- `.product(name: "DWARF Test Support", package: "dwarf")`
+
 ## Products
 
 - `DWARF` (library)
@@ -27,6 +35,10 @@ Class: standard.
 - `DWARF.Line.File` (struct)
 - `DWARF.Line.Program` (struct)
 - `DWARF.Line.Row` (struct)
+
+### DWARF_Test_Support
+
+- `DWARF.Line.Program.Laws` (enum)
 
 ## Laws
 
