@@ -33,6 +33,7 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - `DWARF.Error` (enum)
 - `DWARF.Line` (enum)
 - `DWARF.Line.File` (struct)
+- `DWARF.Line.Path` (struct)
 - `DWARF.Line.Program` (struct)
 - `DWARF.Line.Row` (struct)
 

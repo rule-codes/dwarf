@@ -237,3 +237,24 @@ extension `DWARF.Line.Program Tests`.Test.`Edge Case` {
         }
     }
 }
+
+extension `DWARF.Line.Program Tests`.Test.Unit {
+    @Test(
+        arguments: [
+            (0, "main.swift"), (1, "src/a.swift"), (2, "/lib/b.swift"), (3, "c.swift"), (4, nil), (.max, nil),
+        ] as [(UInt64, DWARF.Line.Path?)]
+    )
+    func `the path of a row is its file below its directory`(file: UInt64, path: DWARF.Line.Path?) {
+        let program = DWARF.Line.Program(
+            version: 4,
+            directories: ["", "src"],
+            files: [
+                .init(name: "main.swift", directory: 0), .init(name: "a.swift", directory: 1),
+                .init(name: "/lib/b.swift", directory: 1), .init(name: "c.swift", directory: 2),
+            ],
+            rows: []
+        )
+        let row = DWARF.Line.Row(address: 0, file: file, line: 1, column: 0, isSequenceEnd: false)
+        #expect(program.path(of: row) == path)
+    }
+}

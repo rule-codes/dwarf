@@ -15,6 +15,16 @@ extension DWARF.Line {
 }
 
 extension DWARF.Line.Program {
+    public func path(of row: DWARF.Line.Row) -> DWARF.Line.Path? {
+        guard row.file < UInt64(files.count) else { return nil }
+        let file = files[Int(row.file)]
+        guard !file.name.hasPrefix("/"), file.directory < UInt64(directories.count) else { return DWARF.Line.Path(file.name) }
+        let directory = directories[Int(file.directory)]
+        return DWARF.Line.Path(directory.isEmpty ? file.name : directory + "/" + file.name)
+    }
+}
+
+extension DWARF.Line.Program {
     public static func all(
         in section: [UInt8],
         lineStrings: [UInt8] = [],
