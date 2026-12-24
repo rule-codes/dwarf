@@ -15,8 +15,16 @@ let package = Package(
         .library(name: "DWARF", targets: ["DWARF"]),
         .library(name: "DWARF Test Support", targets: ["DWARF Test Support"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/rule-codes/product", branch: "main", traits: ["Macro"])
+    ],
     targets: [
-        .target(name: "DWARF"),
+        .target(
+            name: "DWARF",
+            dependencies: [
+                .product(name: "Product Macro", package: "product")
+            ]
+        ),
         .target(
             name: "DWARF Test Support",
             dependencies: [.target(name: "DWARF")],
