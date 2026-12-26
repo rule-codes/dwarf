@@ -1,3 +1,3 @@
 extension DWARF {
-    @frozen public enum Line {}
+    public enum Line {}
 }

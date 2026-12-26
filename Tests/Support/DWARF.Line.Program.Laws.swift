@@ -1,7 +1,6 @@
 public import DWARF
 
 extension DWARF.Line.Program {
-    @frozen
     public enum Laws {}
 }
 
