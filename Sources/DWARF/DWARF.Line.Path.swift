@@ -1,5 +1,5 @@
 extension DWARF.Line {
-    @frozen public struct Path: Sendable, Hashable {
+    @frozen public struct Path: Hashable {
         public let text: String
 
         public init(_ text: String) {
