@@ -1,6 +1,6 @@
 extension DWARF.Line {
     internal struct Table {
-        let offsetSize: Int
+        let offsetSize: UInt64
         let lineStrings: [UInt8]
         let strings: [UInt8]
     }
@@ -44,22 +44,17 @@ extension DWARF.Line.Table {
         case 0x08: return .string(try reader.string())
         case 0x1F: return .string(try DWARF.Reader.string(in: lineStrings, at: try reader.integer(width: offsetSize)))
         case 0x0E: return .string(try DWARF.Reader.string(in: strings, at: try reader.integer(width: offsetSize)))
-        case 0x0B: return .number(try reader.integer(width: 1))
+        case 0x0B: return .number(UInt64(try reader.byte()))
         case 0x05: return .number(try reader.integer(width: 2))
         case 0x06: return .number(try reader.integer(width: 4))
         case 0x07: return .number(try reader.integer(width: 8))
         case 0x0F: return .number(try reader.unsigned())
         case 0x0D: return .number(UInt64(bitPattern: try reader.signed()))
         case 0x1E: try reader.skip(16)
-        case 0x0A: try reader.skip(Int(try reader.integer(width: 1)))
-        case 0x03: try reader.skip(Int(try reader.integer(width: 2)))
-        case 0x04: try reader.skip(Int(try reader.integer(width: 4)))
-
-        case 0x09:
-            let length = try reader.unsigned()
-            guard length <= UInt64(reader.remaining) else { throw .truncated }
-            try reader.skip(Int(length))
-
+        case 0x0A: try reader.skip(UInt64(try reader.byte()))
+        case 0x03: try reader.skip(try reader.integer(width: 2))
+        case 0x04: try reader.skip(try reader.integer(width: 4))
+        case 0x09: try reader.skip(try reader.unsigned())
         default: throw .form(form)
         }
         return .other

@@ -258,3 +258,209 @@ extension `DWARF.Line.Program Tests`.Test.Unit {
         #expect(program.path(of: row) == path)
     }
 }
+
+extension `DWARF.Line.Program Tests` {
+    static func file(format: [UInt8], entry: [UInt8], strings: [UInt8] = []) throws -> DWARF.Line.File? {
+        let section = five(directories: [0, 0], files: format + [1] + entry)
+        return try DWARF.Line.Program.all(in: section, lineStrings: lineStrings, strings: strings).first?.files.first
+    }
+}
+
+extension `DWARF.Line.Program Tests` {
+    static func section(_ program: [UInt8], tables: [UInt8] = [0, 0]) -> [UInt8] {
+        unit(version: 4, header: fields(minimum: 4, version: 4) + tables, program: program)
+    }
+}
+
+extension `DWARF.Line.Program Tests`.Test.Unit {
+    @Test(
+        arguments: [
+            (0x0B, [0xFE], 0xFE),
+            (0x05, [0x01, 0x02], 0x0201),
+            (0x06, [0x01, 0x02, 0x03, 0x04], 0x0403_0201),
+            (0x07, [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08], 0x0807_0605_0403_0201),
+            (0x0F, [0xE5, 0x8E, 0x26], 624_485),
+            (0x0F, [UInt8](repeating: 0xFF, count: 9) + [0x01], .max),
+            (0x0F, [0x81] + [UInt8](repeating: 0x80, count: 10) + [0x00], 1),
+            (0x0D, [0x02], 2),
+            (0x0D, [0x7E], UInt64(bitPattern: -2)),
+            (0x0D, [0xC0, 0xBB, 0x78], UInt64(bitPattern: -123_456)),
+            (0x0D, [UInt8](repeating: 0x80, count: 9) + [0x7F], UInt64(bitPattern: .min)),
+            (0x0D, [UInt8](repeating: 0xFF, count: 11) + [0x7F], UInt64(bitPattern: -1)),
+        ] as [(UInt8, [UInt8], UInt64)]
+    )
+    func `a number is read by its form`(form: UInt8, bytes: [UInt8], number: UInt64) throws {
+        let name = `DWARF.Line.Program Tests`.cstring("a.swift")
+        let file = try `DWARF.Line.Program Tests`.file(format: [2, 2, form, 1, 0x08], entry: bytes + name)
+        #expect(file == .init(name: "a.swift", directory: number))
+    }
+
+    @Test(
+        arguments: [
+            (0x1E, [UInt8](repeating: 7, count: 16)),
+            (0x0A, [3, 7, 7, 7]),
+            (0x03, [3, 0, 7, 7, 7]),
+            (0x04, [3, 0, 0, 0, 7, 7, 7]),
+            (0x09, [0x83, 0x00, 7, 7, 7]),
+            (0x09, [0]),
+        ] as [(UInt8, [UInt8])]
+    )
+    func `a field without a use here is passed over at its full length`(form: UInt8, bytes: [UInt8]) throws {
+        let name = `DWARF.Line.Program Tests`.cstring("a.swift")
+        let file = try `DWARF.Line.Program Tests`.file(format: [2, 5, form, 1, 0x08], entry: bytes + name)
+        #expect(file == .init(name: "a.swift", directory: 0))
+    }
+
+    @Test
+    func `a name is read from the string section`() throws {
+        let strings = `DWARF.Line.Program Tests`.cstring("one") + `DWARF.Line.Program Tests`.cstring("two.swift")
+        let file = try `DWARF.Line.Program Tests`.file(format: [1, 1, 0x0E], entry: [4, 0, 0, 0], strings: strings)
+        #expect(file == .init(name: "two.swift", directory: 0))
+    }
+
+    @Test
+    func `a name without its closing zero is refused`() {
+        #expect(throws: DWARF.Error.truncated) {
+            try `DWARF.Line.Program Tests`.file(format: [1, 1, 0x0E], entry: [0, 0, 0, 0], strings: Array("open".utf8))
+        }
+    }
+
+    @Test
+    func `an unknown form is refused by its number`() {
+        #expect(throws: DWARF.Error.form(0x99)) {
+            try `DWARF.Line.Program Tests`.file(format: [1, 1, 0x99, 0x01], entry: [])
+        }
+    }
+
+    @Test(arguments: [0x0A, 0x03, 0x04, 0x09] as [UInt8])
+    func `a block longer than its unit is refused`(form: UInt8) {
+        #expect(throws: DWARF.Error.truncated) {
+            try `DWARF.Line.Program Tests`.file(format: [1, 5, form], entry: [0x7F, 0, 0, 0])
+        }
+    }
+}
+
+extension `DWARF.Line.Program Tests`.Test.Unit {
+    @Test(
+        arguments: [
+            ([8], 17 * 4),
+            ([9, 0x03, 0x01], 0x0103),
+            ([6], 0), ([7], 0), ([10], 0), ([11], 0),
+            ([12, 0x85, 0x01], 0),
+            ([0, 0], 0),
+            ([0, 3, 0x80, 1, 1], 0),
+        ] as [([UInt8], UInt64)]
+    )
+    func `an opcode moves the address by its own rule and leaves the other registers`(opcode: [UInt8], address: UInt64) throws {
+        let programs = try DWARF.Line.Program.all(in: `DWARF.Line.Program Tests`.section(opcode + [1]))
+        #expect(programs.map(\.rows) == [[.init(address: address, file: 1, line: 1, column: 0, isSequenceEnd: false)]])
+    }
+
+    @Test
+    func `a program adds a file to the table`() throws {
+        let name = `DWARF.Line.Program Tests`.cstring("late.swift")
+        let program: [UInt8] = [0, UInt8(name.count + 4), 3] + name + [2, 0, 0] + [1]
+        let programs = try DWARF.Line.Program.all(in: `DWARF.Line.Program Tests`.section(program))
+        #expect(programs.map(\.files) == [[.init(name: "", directory: 0), .init(name: "late.swift", directory: 2)]])
+        #expect(programs.map(\.rows.count) == [1])
+    }
+
+    @Test
+    func `an extended opcode longer than its unit is refused`() {
+        #expect(throws: DWARF.Error.truncated) {
+            try DWARF.Line.Program.all(in: `DWARF.Line.Program Tests`.section([0, 3, 0x80, 1]))
+        }
+    }
+}
+
+extension `DWARF.Line.Program Tests`.Test.Unit {
+    @Test(arguments: [2, 3, 4] as [UInt16])
+    func `versions 2 to 4 give the same tables and rows`(version: UInt16) throws {
+        let tables = `DWARF.Line.Program Tests`.cstring("src") + [0] + `DWARF.Line.Program Tests`.cstring("a.swift") + [1, 0x80, 1, 9, 0]
+        let header = `DWARF.Line.Program Tests`.fields(minimum: 1, version: version) + tables
+        let programs = try DWARF.Line.Program.all(in: `DWARF.Line.Program Tests`.unit(version: version, header: header, program: [1]))
+        let row = DWARF.Line.Row(address: 0, file: 1, line: 1, column: 0, isSequenceEnd: false)
+        let files: [DWARF.Line.File] = [.init(name: "", directory: 0), .init(name: "a.swift", directory: 1)]
+        #expect(programs == [.init(version: version, directories: ["", "src"], files: files, rows: [row])])
+    }
+
+    @Test
+    func `a unit in the 64-bit format reads its lengths and offsets as 8 bytes`() throws {
+        let files: [UInt8] = [2, 1, 0x1F, 2, 0x0B, 1] + `DWARF.Line.Program Tests`.le(5, 8) + [3]
+        let header = `DWARF.Line.Program Tests`.fields(minimum: 1, version: 5) + [0, 0] + files
+        let body = [5, 0, 8, 0] + `DWARF.Line.Program Tests`.le(UInt64(header.count), 8) + header + [1]
+        let section = [0xFF, 0xFF, 0xFF, 0xFF] + `DWARF.Line.Program Tests`.le(UInt64(body.count), 8) + body
+        let programs = try DWARF.Line.Program.all(
+            in: section + `DWARF.Line.Program Tests`.four,
+            lineStrings: `DWARF.Line.Program Tests`.lineStrings
+        )
+        #expect(programs.map(\.version) == [5, 4])
+        #expect(programs.first?.files == [.init(name: "lib", directory: 3)])
+        #expect(programs.first?.rows.count == 1)
+    }
+
+    @Test
+    func `a unit may hold no program`() throws {
+        let programs = try DWARF.Line.Program.all(in: `DWARF.Line.Program Tests`.section([]))
+        #expect(programs.map(\.rows) == [[]])
+    }
+
+    @Test
+    func `a length that no memory can hold is refused`() {
+        #expect(throws: DWARF.Error.truncated) {
+            try DWARF.Line.Program.all(in: [UInt8](repeating: 0xFF, count: 12))
+        }
+    }
+
+    @Test
+    func `a header longer than its unit is refused`() {
+        var section = `DWARF.Line.Program Tests`.section([])
+        section[6] += 1
+        #expect(throws: DWARF.Error.truncated) { try DWARF.Line.Program.all(in: section) }
+    }
+
+    @Test
+    func `a header that ends inside its operand counts is refused`() {
+        let header = Array(`DWARF.Line.Program Tests`.fields(minimum: 1, version: 4).dropLast())
+        let section = `DWARF.Line.Program Tests`.unit(version: 4, header: header, program: [])
+        #expect(throws: DWARF.Error.truncated) { try DWARF.Line.Program.all(in: section) }
+    }
+
+    @Test
+    func `a file table that ends inside an entry is refused`() {
+        let section = `DWARF.Line.Program Tests`.section([], tables: [0] + `DWARF.Line.Program Tests`.cstring("a.swift") + [1])
+        #expect(throws: DWARF.Error.truncated) { try DWARF.Line.Program.all(in: section) }
+    }
+}
+
+extension `DWARF.Line.Program Tests`.Test.`Edge Case` {
+    @Test
+    func `bytes after the operand of an extended opcode are passed over`() throws {
+        let end: [UInt8] = [0, 3, 1, 19, 19]
+        let address: [UInt8] = [0, 11, 2] + `DWARF.Line.Program Tests`.le(0x1000, 8) + [19, 19]
+        let programs = try DWARF.Line.Program.all(in: `DWARF.Line.Program Tests`.section(end + address + [1]))
+        #expect(
+            programs.map(\.rows) == [
+                [
+                    .init(address: 0, file: 1, line: 1, column: 0, isSequenceEnd: true),
+                    .init(address: 0x1000, file: 1, line: 1, column: 0, isSequenceEnd: false),
+                ]
+            ]
+        )
+    }
+
+    @Test(arguments: [0xFFFF_FFF0, 0xFFFF_FFFE] as [UInt32])
+    func `a reserved length is refused by its value`(length: UInt32) {
+        #expect(throws: DWARF.Error.length(length)) {
+            try DWARF.Line.Program.all(in: `DWARF.Line.Program Tests`.le(UInt64(length), 4))
+        }
+    }
+
+    @Test
+    func `a table may hold as many entries as bytes are left`() throws {
+        let header = `DWARF.Line.Program Tests`.fields(minimum: 1, version: 5) + [0, 0] + [1, 1, 0x08, 2, 0, 0]
+        let section = `DWARF.Line.Program Tests`.unit(version: 5, prefix: [8, 0], header: header, program: [])
+        let programs = try DWARF.Line.Program.all(in: section)
+        #expect(programs.map(\.files) == [[.init(name: "", directory: 0), .init(name: "", directory: 0)]])
+    }
+}

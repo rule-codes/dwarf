@@ -41,12 +41,12 @@ extension DWARF.Line.Machine {
         _ reader: inout DWARF.Reader,
         files: inout [DWARF.Line.File]
     ) throws(DWARF.Error) {
-        while reader.remaining > 0 {
+        while !reader.isEmpty {
             let opcode = try reader.byte()
             if opcode >= header.opcodeBase {
-                let adjusted = opcode - header.opcodeBase
-                advance(operations: UInt64(adjusted / header.lineRange))
-                line &+= UInt64(bitPattern: Int64(header.lineBase) + Int64(adjusted % header.lineRange))
+                let adjusted = UInt32(opcode - header.opcodeBase)
+                advance(operations: UInt64(adjusted / header.lineRange.count))
+                line &+= UInt64(bitPattern: Int64(header.lineBase) + Int64(adjusted % header.lineRange.count))
                 append()
             } else if opcode == 0 {
                 try extended(&reader, files: &files)
@@ -74,7 +74,7 @@ extension DWARF.Line.Machine {
             column = try reader.unsigned()
 
         case 8:
-            advance(operations: UInt64((255 - header.opcodeBase) / header.lineRange))
+            advance(operations: UInt64(UInt32(255 - header.opcodeBase) / header.lineRange.count))
 
         case 9:
             address &+= try reader.integer(width: 2)
@@ -83,9 +83,9 @@ extension DWARF.Line.Machine {
             break
 
         default:
-            let index = Int(opcode) - 1
-            let operands = index < header.operands.count ? header.operands[index] : 0
-            _ = try (0..<operands).map { _ throws(DWARF.Error) in try reader.unsigned() }
+            for count in header.operands.prefix(Int(opcode)).suffix(1) {
+                for _ in 0..<count { _ = try reader.unsigned() }
+            }
         }
     }
 
@@ -94,24 +94,24 @@ extension DWARF.Line.Machine {
         files: inout [DWARF.Line.File]
     ) throws(DWARF.Error) {
         let length = try reader.unsigned()
-        guard length <= UInt64(reader.remaining) else { throw .truncated }
         guard length > 0 else { return }
-        let next = reader.position + Int(length)
         switch try reader.byte() {
         case 1:
             append(isSequenceEnd: true)
             reset()
+            try reader.skip(length - 1)
 
         case 2:
-            address = try reader.integer(width: Int(length) - 1)
+            address = try reader.integer(width: length - 1)
 
         case 3:
-            let name = try reader.string()
-            files.append(DWARF.Line.File(name: name, directory: try reader.unsigned()))
+            var entry = reader
+            let name = try entry.string()
+            files.append(DWARF.Line.File(name: name, directory: try entry.unsigned()))
+            try reader.skip(length - 1)
 
         default:
-            break
+            try reader.skip(length - 1)
         }
-        reader.position = next
     }
 }

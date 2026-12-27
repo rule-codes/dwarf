@@ -30,10 +30,10 @@ extension DWARF.Line.Program {
         lineStrings: [UInt8] = [],
         strings: [UInt8] = []
     ) throws(DWARF.Error) -> [Self] {
-        var reader = DWARF.Reader(section)
+        var reader = DWARF.Reader(section[...])
         var programs: [Self] = []
         programs.reserveCapacity(units(in: reader))
-        while reader.remaining > 0 {
+        while !reader.isEmpty {
             programs.append(try read(&reader, lineStrings: lineStrings, strings: strings))
         }
         return programs
@@ -44,36 +44,32 @@ extension DWARF.Line.Program {
         lineStrings: [UInt8],
         strings: [UInt8]
     ) throws(DWARF.Error) -> Self {
-        var offsetSize = 4
-        var length = try outer.integer(width: 4)
-        if length == 0xFFFF_FFFF {
-            offsetSize = 8
-            length = try outer.integer(width: 8)
-        } else if length >= 0xFFFF_FFF0 {
-            throw .length(UInt32(length))
-        }
-        guard length <= UInt64(outer.remaining) else { throw .truncated }
-        var reader = outer
-        reader.end = outer.position + Int(length)
-        outer.position = reader.end
+        let first = try outer.integer(UInt32.self)
+        let isWide = first == .max
+        guard isWide || first < 0xFFFF_FFF0 else { throw .length(first) }
+        let length = isWide ? try outer.integer(UInt64.self) : UInt64(first)
+        let offsetSize: UInt64 = isWide ? 8 : 4
+        var program = DWARF.Reader(try outer.take(length))
 
-        let version = UInt16(try reader.integer(width: 2))
+        let version = try program.integer(UInt16.self)
         guard (2...5).contains(version) else { throw .version(version) }
-        if version >= 5 { try reader.skip(2) }
-        let headerLength = try reader.integer(width: offsetSize)
-        guard headerLength <= UInt64(reader.remaining) else { throw .truncated }
-        let start = reader.position + Int(headerLength)
+        if version >= 5 { try program.skip(2) }
+        let headerLength = try program.integer(width: offsetSize)
+        var reader = program
+        try program.skip(headerLength)
         let minimumInstructionLength = try reader.byte()
-        if version >= 4 { try reader.skip(1) }
-        try reader.skip(1)
+        if version >= 4 { _ = try reader.byte() }
+        _ = try reader.byte()
         let lineBase = Int8(bitPattern: try reader.byte())
-        let lineRange = try reader.byte()
-        guard lineRange != 0 else { throw .range }
+        let lineRange = try DWARF.Line.Header.Range(try reader.byte())
         let opcodeBase = try reader.byte()
-        let count = max(0, Int(opcodeBase) - 1)
-        guard count <= reader.remaining else { throw .truncated }
-        let operands = Array(reader.bytes[reader.position..<(reader.position + count)])
-        reader.position += count
+        let header = DWARF.Line.Header(
+            minimumInstructionLength: minimumInstructionLength,
+            lineBase: lineBase,
+            lineRange: lineRange,
+            opcodeBase: opcodeBase,
+            operands: Array(try reader.take(UInt64(max(1, opcodeBase) - 1)))
+        )
 
         let directories: [String]
         var files: [DWARF.Line.File]
@@ -86,18 +82,8 @@ extension DWARF.Line.Program {
             files = [DWARF.Line.File(name: "", directory: 0)] + (try legacyFiles(&reader))
         }
 
-        reader.position = start
-        var machine = DWARF.Line.Machine(
-            DWARF.Line.Header(
-                version: version,
-                minimumInstructionLength: minimumInstructionLength,
-                lineBase: lineBase,
-                lineRange: lineRange,
-                opcodeBase: opcodeBase,
-                operands: operands
-            )
-        )
-        try machine.run(&reader, files: &files)
+        var machine = DWARF.Line.Machine(header)
+        try machine.run(&program, files: &files)
         return Self(version: version, directories: directories, files: files, rows: machine.rows)
     }
 
@@ -105,11 +91,9 @@ extension DWARF.Line.Program {
         var reader = reader
         var count = 0
         do throws(DWARF.Error) {
-            while reader.remaining > 0 {
-                var length = try reader.integer(width: 4)
-                if length == 0xFFFF_FFFF { length = try reader.integer(width: 8) }
-                guard length <= UInt64(reader.remaining) else { return count }
-                reader.position += Int(length)
+            while !reader.isEmpty {
+                let first = try reader.integer(UInt32.self)
+                try reader.skip(first == .max ? try reader.integer(UInt64.self) : UInt64(first))
                 count += 1
             }
         } catch {}
@@ -143,8 +127,8 @@ extension DWARF.Line.Program {
         var reader = reader
         var count = 0
         do throws(DWARF.Error) {
-            while let length = reader.stringLength(), length > 0 {
-                reader.position += length + 1
+            while try reader.byte() != 0 {
+                while try reader.byte() != 0 {}
                 for _ in 0..<operands { _ = try reader.unsigned() }
                 count += 1
             }

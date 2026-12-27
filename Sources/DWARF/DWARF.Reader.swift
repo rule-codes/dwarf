@@ -1,36 +1,49 @@
 extension DWARF {
     internal struct Reader {
-        let bytes: [UInt8]
-        var position: Int
-        var end: Int
+        private(set) var rest: ArraySlice<UInt8>
 
-        init(_ bytes: [UInt8], at position: Int = 0) {
-            self.bytes = bytes
-            self.position = position
-            self.end = bytes.count
+        init(_ bytes: ArraySlice<UInt8>) {
+            self.rest = bytes
         }
     }
 }
 
 extension DWARF.Reader {
-    var remaining: Int { end - position }
+    var isEmpty: Bool { rest.isEmpty }
 
-    mutating func skip(_ count: Int) throws(DWARF.Error) {
-        guard count >= 0, count <= remaining else { throw .truncated }
-        position += count
+    @inline(__always)
+    mutating func take(_ count: UInt64) throws(DWARF.Error) -> ArraySlice<UInt8> {
+        guard count <= UInt64(rest.count) else { throw .truncated }
+        defer { rest = rest.dropFirst(Int(count)) }
+        return rest.prefix(Int(count))
     }
 
+    @inline(__always)
+    mutating func skip(_ count: UInt64) throws(DWARF.Error) {
+        guard count <= UInt64(rest.count) else { throw .truncated }
+        rest = rest.dropFirst(Int(count))
+    }
+
+    @inline(__always)
     mutating func byte() throws(DWARF.Error) -> UInt8 {
-        guard position < end else { throw .truncated }
-        defer { position += 1 }
-        return bytes[position]
+        guard let byte = rest.popFirst() else { throw .truncated }
+        return byte
     }
 
-    mutating func integer(width: Int) throws(DWARF.Error) -> UInt64 {
-        guard width >= 0, width <= remaining else { throw .truncated }
-        let low = bytes[position..<(position + min(width, 8))]
-        position += width
-        return low.reversed().reduce(0) { value, byte in value << 8 | UInt64(byte) }
+    mutating func integer(width: UInt64) throws(DWARF.Error) -> UInt64 {
+        var value: UInt64 = 0
+        var left = width
+        for shift in stride(from: 0, to: 64, by: 8) {
+            guard left > 0 else { return value }
+            value |= UInt64(try byte()) << shift
+            left -= 1
+        }
+        try skip(left)
+        return value
+    }
+
+    mutating func integer<Value: FixedWidthInteger & UnsignedInteger>(_: Value.Type) throws(DWARF.Error) -> Value {
+        Value(truncatingIfNeeded: try integer(width: UInt64(MemoryLayout<Value>.size)))
     }
 
     mutating func unsigned() throws(DWARF.Error) -> UInt64 {
@@ -38,8 +51,10 @@ extension DWARF.Reader {
         var shift: UInt64 = 0
         while true {
             let byte = try byte()
-            if shift < 64 { value |= UInt64(byte & 0x7F) << shift }
-            shift += 7
+            if shift < 64 {
+                value |= UInt64(byte & 0x7F) << shift
+                shift += 7
+            }
             if byte & 0x80 == 0 { return value }
         }
     }
@@ -49,8 +64,10 @@ extension DWARF.Reader {
         var shift: UInt64 = 0
         while true {
             let byte = try byte()
-            if shift < 64 { value |= UInt64(byte & 0x7F) << shift }
-            shift += 7
+            if shift < 64 {
+                value |= UInt64(byte & 0x7F) << shift
+                shift += 7
+            }
             if byte & 0x80 == 0 {
                 if shift < 64, byte & 0x40 != 0 { value |= ~0 << shift }
                 return Int64(bitPattern: value)
@@ -58,26 +75,21 @@ extension DWARF.Reader {
         }
     }
 
+    @inline(__always)
     mutating func string() throws(DWARF.Error) -> String {
-        let slice = bytes[position..<end]
-        guard let zero = slice.firstIndex(of: 0) else { throw .truncated }
-        defer { position = zero + 1 }
-        return String(decoding: slice[..<zero], as: UTF8.self)
-    }
-
-    func stringLength() -> Int? {
-        bytes[position..<end].firstIndex(of: 0).map { $0 - position }
+        let text = rest.prefix { $0 != 0 }
+        guard text.count < rest.count else { throw .truncated }
+        rest = rest.dropFirst(text.count + 1)
+        return String(decoding: text, as: UTF8.self)
     }
 
     mutating func count() throws(DWARF.Error) -> Int {
-        let count = try unsigned()
-        guard count <= UInt64(remaining) else { throw .truncated }
-        return Int(count)
+        guard let count = Int(exactly: try unsigned()), count <= rest.count else { throw .truncated }
+        return count
     }
 
     static func string(in table: [UInt8], at offset: UInt64) throws(DWARF.Error) -> String {
-        guard offset < UInt64(table.count) else { throw .truncated }
-        var reader = DWARF.Reader(table, at: Int(offset))
+        var reader = DWARF.Reader(table.dropFirst(Int(min(offset, UInt64(table.count)))))
         return try reader.string()
     }
 }
