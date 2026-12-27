@@ -238,6 +238,16 @@ extension `DWARF.Line.Program Tests`.Test.`Edge Case` {
     }
 }
 
+extension `DWARF.Line.Program Tests`.Test.`Edge Case` {
+    @Test
+    func `a section whose length is more than is left is refused`() {
+        let section = [UInt8](repeating: 0xFF, count: 12)
+        #expect(throws: DWARF.Error.truncated) {
+            try DWARF.Line.Program.all(in: section)
+        }
+    }
+}
+
 extension `DWARF.Line.Program Tests`.Test.Unit {
     @Test(
         arguments: [
