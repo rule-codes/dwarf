@@ -1,10 +1,12 @@
 # dwarf
 
+An independent implementation of DWARF. Not affiliated with, endorsed by or certified by the DWARF Debugging Information Format Committee.
+
 The DWARF line number program, versions 2 to 5, read from its bytes in plain Swift.
 
 Class: standard.
 
-Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence), from €1,000 a year.
+Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence), from €2,000 a year.
 
 ## Install
 
